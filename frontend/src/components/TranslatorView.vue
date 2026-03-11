@@ -1,6 +1,5 @@
 <template>
   <div class="translator">
-    <!-- Header -->
     <header class="page-header">
       <div>
         <h1 class="page-title">Translator</h1>
@@ -33,43 +32,53 @@
             class="field-textarea"
             rows="10"
             placeholder="Mô tả video YouTube..."
-          />
+          ></textarea>
           <div class="char-count" :class="{ warn: description.length > 4800 }">
             {{ description.length }} / 5000
           </div>
         </div>
-
-        <!-- Languages -->
-        <div class="field">
-          <label class="field-label">Ngôn ngữ đích</label>
-          <div class="lang-grid">
-            <button
-              v-for="lang in LANGUAGES"
-              :key="lang.code"
-              class="lang-chip"
-              :class="{ selected: selectedLangs.includes(lang.code) }"
-              @click="toggleLang(lang.code)"
-            >
-              <span class="lang-flag">{{ lang.flag }}</span>
-              <span class="lang-name">{{ lang.name }}</span>
-            </button>
-          </div>
-          <div class="lang-actions">
-            <button class="btn-link" @click="selectAll">Tất cả</button>
-            <button class="btn-link" @click="selectedLangs = []">Xóa</button>
-            <span class="lang-count">{{ selectedLangs.length }} đã chọn</span>
-          </div>
-        </div>
-
-        <!-- Action -->
         <button
           class="btn btn-primary translate-btn"
           :disabled="loading || !canTranslate"
           @click="doTranslate"
         >
-          <span v-if="loading" class="spinner" />
+          <span v-if="loading" class="spinner"></span>
           <span>{{ loading ? 'Đang dịch...' : '🌐  Dịch ngay' }}</span>
         </button>
+        <!-- Target Languages -->
+        <div class="field">
+          <label class="field-label">Ngôn ngữ đích (Target Languages)</label>
+          <div class="field-help">
+            Định dạng: <code>mã_ngôn_ngữ: Tên hiển thị</code> (mỗi ngôn ngữ 1 dòng)
+          </div>
+          <textarea
+            v-model="languagesRaw"
+            class="field-textarea field-textarea-mono"
+            rows="8"
+            placeholder="pt: Portuguese&#10;es: Spanish&#10;fr: French"
+          >
+          </textarea>
+        </div>
+
+        <!-- System Prompt -->
+        <div class="field">
+          <label class="field-label">System Prompt</label>
+          <div class="field-help">
+            Biến hỗ trợ:
+            <code v-pre>{{ '{{TARGET_LIST}}' }}</code>,
+            <code v-pre>{{ '{{OUTPUT_FORMAT}}' }}</code>,
+            <code v-pre>{{ '{{TITLE}}' }}</code>,
+            <code v-pre>{{ '{{DESC}}' }}</code>
+          </div>
+          <textarea
+            v-model="systemPrompt"
+            class="field-textarea field-textarea-mono"
+            rows="12"
+            placeholder="Nhập system prompt..."
+          ></textarea>
+        </div>
+
+        
 
         <div v-if="error" class="error-box">{{ error }}</div>
       </section>
@@ -90,63 +99,87 @@
             </div>
           </div>
 
-          <div class="results-list">
+          <div class="results-grid">
             <div
               v-for="(item, lang) in results"
               :key="lang"
               class="result-card"
             >
-              <!-- Card Header: chỉ hiện tên ngôn ngữ, không có nút copy tổng -->
               <div class="card-header">
-                <span class="card-flag">{{ langInfo(lang).flag }}</span>
-                <span class="card-lang-name">{{ langInfo(lang).name }}</span>
-                <span class="card-code">{{ lang }}</span>
+                <div class="card-header-left">
+                  <span class="card-flag">{{ langInfo(lang).flag }}</span>
+                  <span class="card-lang-name">{{ langInfo(lang).name }}</span>
+                  <span class="card-code">{{ lang }}</span>
+                </div>
+
+                <button
+                  class="copy-btn copy-btn-all"
+                  :class="{ copied: copiedKey === lang + '_all' }"
+                  @click="copyLang(lang, item)"
+                  title="Copy cả title và description"
+                >
+                  <span>{{ copiedKey === lang + '_all' ? '✓' : '📋' }}</span>
+                  <span class="copy-btn-label">
+                    {{ copiedKey === lang + '_all' ? 'Copied' : 'Copy all' }}
+                  </span>
+                </button>
               </div>
 
-              <!-- Title -->
-              <div class="card-section">
-                <div class="card-section-header">
-                  <span class="card-section-label">Title</span>
-                  <button
-                    class="copy-btn"
-                    :class="{ copied: copiedKey === lang + '_title' }"
-                    @click="copyTitle(lang, item.title)"
-                    title="Copy title"
-                  >
-                    {{ copiedKey === lang + '_title' ? '✓' : '📋' }}
-                    <span class="copy-btn-label">{{ copiedKey === lang + '_title' ? 'Copied' : 'Copy' }}</span>
-                  </button>
+              <div class="card-body-grid">
+                <!-- Title -->
+                <div class="card-section">
+                  <div class="card-section-header">
+                    <span class="card-section-label">Title</span>
+                    <button
+                      class="copy-btn"
+                      :class="{ copied: copiedKey === lang + '_title' }"
+                      @click="copyTitle(lang, item.title)"
+                      title="Copy title"
+                    >
+                      <span>{{ copiedKey === lang + '_title' ? '✓' : '📋' }}</span>
+                      <span class="copy-btn-label">
+                        {{ copiedKey === lang + '_title' ? 'Copied' : 'Copy title' }}
+                      </span>
+                    </button>
+                  </div>
+
+                  <div class="card-text card-title">{{ item.title }}</div>
+
+                  <div class="card-chars" :class="{ warn: item.title.length > 90 }">
+                    {{ item.title.length }} / 100
+                  </div>
                 </div>
-                <div class="card-text card-title">{{ item.title }}</div>
-                <div class="card-chars" :class="{ warn: item.title.length > 90 }">
-                  {{ item.title.length }} / 100
+
+                <!-- Description -->
+                <div class="card-section">
+                  <div class="card-section-header">
+                    <span class="card-section-label">Description</span>
+                    <button
+                      class="copy-btn"
+                      :class="{ copied: copiedKey === lang + '_desc' }"
+                      @click="copyDescription(lang, item.description)"
+                      title="Copy description"
+                    >
+                      <span>{{ copiedKey === lang + '_desc' ? '✓' : '📋' }}</span>
+                      <span class="copy-btn-label">
+                        {{ copiedKey === lang + '_desc' ? 'Copied' : 'Copy desc' }}
+                      </span>
+                    </button>
+                  </div>
+
+                  <div class="card-text card-desc" :class="{ expanded: expanded[lang] }">
+                    {{ item.description }}
+                  </div>
+
+                  <div class="card-footer">
+                    <div class="card-chars">{{ item.description.length }} / 5000</div>
+                    <button class="btn-link" @click="toggleExpand(lang)">
+                      {{ expanded[lang] ? 'Thu gọn ↑' : 'Xem thêm ↓' }}
+                    </button>
+                  </div>
                 </div>
               </div>
 
-              <!-- Description -->
-              <div class="card-section">
-                <div class="card-section-header">
-                  <span class="card-section-label">Description</span>
-                  <button
-                    class="copy-btn"
-                    :class="{ copied: copiedKey === lang + '_desc' }"
-                    @click="copyDescription(lang, item.description)"
-                    title="Copy description"
-                  >
-                    {{ copiedKey === lang + '_desc' ? '✓' : '📋' }}
-                    <span class="copy-btn-label">{{ copiedKey === lang + '_desc' ? 'Copied' : 'Copy' }}</span>
-                  </button>
-                </div>
-                <div class="card-text card-desc" :class="{ expanded: expanded[lang] }">
-                  {{ item.description }}
-                </div>
-                <div class="card-footer">
-                  <div class="card-chars">{{ item.description.length }} / 5000</div>
-                  <button class="btn-link" @click="toggleExpand(lang)">
-                    {{ expanded[lang] ? 'Thu gọn ↑' : 'Xem thêm ↓' }}
-                  </button>
-                </div>
-              </div>
 
             </div>
           </div>
@@ -154,7 +187,6 @@
       </section>
     </div>
 
-    <!-- Toast -->
     <transition name="toast">
       <div v-if="toast" class="toast">{{ toast }}</div>
     </transition>
@@ -165,65 +197,99 @@
 import { ref, computed, reactive } from 'vue'
 import { translate, exportToFile } from '../wails.js'
 
-// ─── Constants ───────────────────────────────────────────────────────────────
-const LANGUAGES = [
-  { code: 'pt', name: 'Português',  flag: '🇧🇷' },
-  { code: 'es', name: 'Español',    flag: '🇪🇸' },
-  { code: 'fr', name: 'Français',   flag: '🇫🇷' },
-  { code: 'de', name: 'Deutsch',    flag: '🇩🇪' },
-  { code: 'nl', name: 'Nederlands', flag: '🇳🇱' },
-  { code: 'sv', name: 'Svenska',    flag: '🇸🇪' },
-  { code: 'ru', name: 'Русский',    flag: '🇷🇺' },
-  { code: 'ja', name: '日本語',      flag: '🇯🇵' },
-  { code: 'ko', name: '한국어',      flag: '🇰🇷' },
-  { code: 'zh', name: '中文',        flag: '🇨🇳' },
-  { code: 'ar', name: 'العربية',    flag: '🇸🇦' },
-  { code: 'hi', name: 'हिन्दी',     flag: '🇮🇳' },
-  { code: 'tr', name: 'Türkçe',     flag: '🇹🇷' },
-  { code: 'it', name: 'Italiano',   flag: '🇮🇹' },
-  { code: 'pl', name: 'Polski',     flag: '🇵🇱' },
-  { code: 'vi', name: 'Tiếng Việt', flag: '🇻🇳' },
-]
+const DEFAULT_LANGUAGES = `pt: Portuguese (Bồ Đào Nha)
+nl: Dutch (Hà Lan)
+ko: Korean (Hàn Quốc)
+ru: Russian (Nga)
+ja: Japanese (Nhật Bản)
+fr: French (Pháp)
+sv: Swedish (Thụy Điển)
+es: Spanish (Tây Ban Nha)
+de: German (Đức)`
 
-const langMap  = Object.fromEntries(LANGUAGES.map(l => [l.code, l]))
-const langInfo = code => langMap[code] || { flag: '🌐', name: code }
+const DEFAULT_PROMPT = `You are a professional YouTube metadata translator.
+Translate the following TITLE and DESCRIPTION into the specified TARGET LANGUAGES.
 
-// ─── State ───────────────────────────────────────────────────────────────────
-const title         = ref('')
-const description   = ref('')
-const selectedLangs = ref(['pt', 'es', 'fr', 'de', 'nl', 'sv', 'ru', 'ja', 'ko'])
-const loading       = ref(false)
-const error         = ref('')
-const results       = ref(null)
-const copiedKey     = ref('')   // e.g. "pt_title" | "pt_desc"
-const toast         = ref('')
-const expanded      = reactive({})
+REQUIREMENTS:
+- Preserve original meaning.
+- Keep natural YouTube style.
+- DO NOT add explanations.
+- Title MUST be <= 100 characters.
+- Description MUST be <= 5000 characters.
+- Return ONLY valid JSON. Do not wrap JSON in markdown.
+- Include ALL target languages.
 
-const canTranslate = computed(() =>
-  title.value.trim() && description.value.trim() && selectedLangs.value.length > 0
-)
+TARGET LANGUAGES:
+{{TARGET_LIST}}
 
-// ─── Methods ─────────────────────────────────────────────────────────────────
-function toggleLang(code) {
-  const i = selectedLangs.value.indexOf(code)
-  if (i >= 0) selectedLangs.value.splice(i, 1)
-  else selectedLangs.value.push(code)
+OUTPUT FORMAT (STRICT):
+{
+{{OUTPUT_FORMAT}}
 }
 
-function selectAll() {
-  selectedLangs.value = LANGUAGES.map(l => l.code)
+INPUT:
+TITLE:
+{{TITLE}}
+
+DESCRIPTION:
+{{DESC}}`
+
+const title = ref('')
+const description = ref('')
+const languagesRaw = ref(DEFAULT_LANGUAGES)
+const systemPrompt = ref(DEFAULT_PROMPT)
+
+const loading = ref(false)
+const error = ref('')
+const results = ref(null)
+const copiedKey = ref('')
+const toast = ref('')
+const expanded = reactive({})
+
+const canTranslate = computed(() =>
+  title.value.trim() &&
+  description.value.trim() &&
+  languagesRaw.value.trim() &&
+  systemPrompt.value.trim()
+)
+
+function parseLanguages(raw) {
+  const map = {}
+  raw.split('\n').forEach(line => {
+    const trimmed = line.trim()
+    if (!trimmed) return
+
+    const parts = trimmed.split(':')
+    if (parts.length >= 2) {
+      const code = parts[0].trim()
+      const name = parts.slice(1).join(':').trim()
+      if (code) map[code] = name || code
+    }
+  })
+  return map
+}
+
+function langInfo(code) {
+  const map = parseLanguages(languagesRaw.value)
+  return {
+    flag: '🌐',
+    name: map[code] || code,
+  }
 }
 
 async function doTranslate() {
-  error.value   = ''
+  error.value = ''
   loading.value = true
   results.value = null
+
   try {
     const res = await translate({
       title: title.value,
       description: description.value,
-      languages: selectedLangs.value,
+      languagesRaw: languagesRaw.value,
+      systemPrompt: systemPrompt.value,
     })
+
     if (res.error) error.value = res.error
     else results.value = res.data
   } catch (e) {
@@ -243,29 +309,63 @@ async function doExport() {
   }
 }
 
-function copyTitle(lang, text) {
-  navigator.clipboard.writeText(text)
-  flashCopy(lang + '_title', `✓ Đã copy TITLE [${lang.toUpperCase()}]`)
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text)
+    return true
+  } catch {
+    try {
+      const ta = document.createElement('textarea')
+      ta.value = text
+      ta.setAttribute('readonly', '')
+      ta.style.position = 'fixed'
+      ta.style.opacity = '0'
+      document.body.appendChild(ta)
+      ta.select()
+      document.execCommand('copy')
+      document.body.removeChild(ta)
+      return true
+    } catch {
+      return false
+    }
+  }
 }
 
-function copyDescription(lang, text) {
-  navigator.clipboard.writeText(text)
-  flashCopy(lang + '_desc', `✓ Đã copy DESCRIPTION [${lang.toUpperCase()}]`)
+async function copyTitle(lang, text) {
+  const ok = await copyText(text)
+  if (ok) flashCopy(lang + '_title', `✓ Đã copy TITLE [${lang.toUpperCase()}]`)
+  else showToast('Không thể copy')
+}
+
+async function copyDescription(lang, text) {
+  const ok = await copyText(text)
+  if (ok) flashCopy(lang + '_desc', `✓ Đã copy DESCRIPTION [${lang.toUpperCase()}]`)
+  else showToast('Không thể copy')
+}
+
+async function copyLang(lang, item) {
+  const text = `TITLE:\n${item.title}\n\nDESCRIPTION:\n${item.description}`
+  const ok = await copyText(text)
+  if (ok) flashCopy(lang + '_all', `✓ Đã copy [${lang.toUpperCase()}]`)
+  else showToast('Không thể copy')
 }
 
 function flashCopy(key, msg) {
   copiedKey.value = key
   showToast(msg)
-  setTimeout(() => { if (copiedKey.value === key) copiedKey.value = '' }, 2000)
+  setTimeout(() => {
+    if (copiedKey.value === key) copiedKey.value = ''
+  }, 2000)
 }
 
-function copyAll() {
+async function copyAll() {
   if (!results.value) return
   const lines = Object.entries(results.value).map(([lang, item]) =>
     `=== ${lang.toUpperCase()} ===\nTITLE:\n${item.title}\n\nDESCRIPTION:\n${item.description}`
   )
-  navigator.clipboard.writeText(lines.join('\n\n'))
-  showToast('✓ Đã copy tất cả')
+  const ok = await copyText(lines.join('\n\n'))
+  if (ok) showToast('✓ Đã copy tất cả')
+  else showToast('Không thể copy')
 }
 
 function toggleExpand(lang) {
@@ -274,7 +374,9 @@ function toggleExpand(lang) {
 
 function showToast(msg) {
   toast.value = msg
-  setTimeout(() => (toast.value = ''), 2800)
+  setTimeout(() => {
+    toast.value = ''
+  }, 2800)
 }
 </script>
 
@@ -286,7 +388,9 @@ function showToast(msg) {
   flex-direction: column;
 }
 
-.page-header { margin-bottom: 28px; }
+.page-header {
+  margin-bottom: 28px;
+}
 
 .page-title {
   font-family: var(--font-head);
@@ -301,10 +405,9 @@ function showToast(msg) {
   margin-top: 3px;
 }
 
-/* ── Two-column layout ──────────────────────────────────── */
 .layout {
   display: grid;
-  grid-template-columns: 420px 1fr;
+  grid-template-columns: minmax(360px, 420px) minmax(0, 1fr);
   gap: 20px;
   align-items: start;
 }
@@ -319,8 +422,58 @@ function showToast(msg) {
   gap: 20px;
 }
 
-/* ── Fields ─────────────────────────────────────────────── */
-.field { display: flex; flex-direction: column; }
+.field {
+  display: flex;
+  flex-direction: column;
+}
+
+.field-help {
+  font-size: 12px;
+  color: var(--text3);
+  margin-top: 2px;
+  margin-bottom: 8px;
+  line-height: 1.5;
+}
+
+.field-help code {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  background: var(--bg3);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 2px 6px;
+}
+
+.field-input,
+.field-textarea {
+  width: 100%;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg3);
+  color: var(--text);
+  padding: 12px 14px;
+  font: inherit;
+  outline: none;
+  transition: border-color 0.15s, box-shadow 0.15s;
+  box-sizing: border-box;
+}
+
+.field-input:focus,
+.field-textarea:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(230, 57, 70, 0.08);
+}
+
+.field-textarea {
+  resize: vertical;
+  line-height: 1.55;
+}
+
+.field-textarea-mono {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.55;
+}
 
 .char-count {
   font-family: var(--font-mono);
@@ -329,66 +482,11 @@ function showToast(msg) {
   text-align: right;
   margin-top: 5px;
 }
-.char-count.warn { color: var(--accent); }
 
-/* ── Language Grid ──────────────────────────────────────── */
-.lang-grid {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 7px;
+.char-count.warn {
+  color: var(--accent);
 }
 
-.lang-chip {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  padding: 5px 11px;
-  border-radius: 999px;
-  border: 1px solid var(--border);
-  background: var(--bg3);
-  color: var(--text2);
-  font-family: var(--font-body);
-  font-size: 12px;
-  cursor: pointer;
-  transition: all 0.15s;
-}
-.lang-chip:hover { border-color: var(--text3); color: var(--text); }
-.lang-chip.selected {
-  background: rgba(230, 57, 70, 0.18);
-  border-color: var(--accent);
-  color: var(--accent2);
-}
-
-.lang-flag { font-size: 14px; }
-
-.lang-actions {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-top: 10px;
-}
-
-.btn-link {
-  background: none;
-  border: none;
-  color: var(--text2);
-  font-family: var(--font-body);
-  font-size: 12px;
-  cursor: pointer;
-  padding: 0;
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-.btn-link:hover { color: var(--text); }
-
-.lang-count {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  color: var(--text3);
-  margin-left: auto;
-}
-
-/* ── Translate Button ───────────────────────────────────── */
 .translate-btn {
   width: 100%;
   justify-content: center;
@@ -397,7 +495,6 @@ function showToast(msg) {
   border-radius: 10px;
 }
 
-/* ── Error ──────────────────────────────────────────────── */
 .error-box {
   background: rgba(230, 57, 70, 0.12);
   border: 1px solid rgba(230, 57, 70, 0.35);
@@ -408,13 +505,16 @@ function showToast(msg) {
   line-height: 1.5;
 }
 
-/* ── Results ────────────────────────────────────────────── */
 .empty-state {
   text-align: center;
   padding: 60px 20px;
   color: var(--text3);
 }
-.empty-icon { font-size: 40px; margin-bottom: 12px; }
+
+.empty-icon {
+  font-size: 40px;
+  margin-bottom: 12px;
+}
 
 .results-header {
   display: flex;
@@ -432,34 +532,49 @@ function showToast(msg) {
   letter-spacing: 0.7px;
 }
 
-.results-actions { display: flex; gap: 8px; flex-wrap: wrap; }
-
-.results-list {
+.results-actions {
   display: flex;
-  flex-direction: column;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.results-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 14px;
   padding-right: 4px;
 }
 
-/* ── Result Card ────────────────────────────────────────── */
 .result-card {
   background: var(--bg3);
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: 12px;
   overflow: hidden;
+  min-width: 0;
 }
 
-/* Header: flag + name + code tag — no copy button here */
 .card-header {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 10px 14px;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
   border-bottom: 1px solid var(--border);
-  background: rgba(255,255,255,0.02);
+  background: rgba(255, 255, 255, 0.02);
 }
 
-.card-flag { font-size: 16px; flex-shrink: 0; }
+.card-header-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.card-flag {
+  font-size: 16px;
+  flex-shrink: 0;
+}
 
 .card-lang-name {
   font-family: var(--font-head);
@@ -478,14 +593,19 @@ function showToast(msg) {
   text-transform: uppercase;
 }
 
-/* Section row */
 .card-section {
   padding: 12px 14px;
-  border-bottom: 1px solid var(--border);
+  min-width: 0;
 }
-.card-section:last-child { border-bottom: none; }
 
-/* Section header: label left, copy button right */
+.card-body-grid .card-section:first-child {
+  border-right: 1px solid var(--border);
+}
+
+.card-section:last-child {
+  border-bottom: none;
+}
+
 .card-section-header {
   display: flex;
   align-items: center;
@@ -501,53 +621,72 @@ function showToast(msg) {
   letter-spacing: 0.7px;
 }
 
-/* Unified copy button with text label */
+.card-body-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+}
+
 .copy-btn {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 3px 9px;
-  border-radius: 6px;
+  gap: 6px;
+  padding: 8px 12px;
+  border-radius: 8px;
   border: 1px solid var(--border);
   background: var(--bg2);
   color: var(--text2);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
   cursor: pointer;
   transition: all 0.15s;
   flex-shrink: 0;
+  min-height: 36px;
 }
+
 .copy-btn:hover {
   border-color: var(--accent);
   color: var(--accent2);
 }
+
 .copy-btn.copied {
   border-color: var(--success);
   color: var(--success);
 }
 
-.copy-btn-label { font-size: 10px; }
-
-/* Card text */
-.card-text {
-  color: var(--text);
-  font-size: 13.5px;
-  line-height: 1.6;
+.copy-btn-label {
+  font-size: 11px;
 }
 
-.card-title { font-weight: 500; }
+.copy-btn-all {
+  min-width: 108px;
+  justify-content: center;
+}
+
+.card-text {
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.7;
+  word-break: break-word;
+}
+
+.card-title {
+  font-weight: 500;
+}
 
 .card-desc {
   display: -webkit-box;
   -webkit-line-clamp: 3;
+  line-clamp: none;
   -webkit-box-orient: vertical;
   overflow: hidden;
   white-space: pre-line;
   text-align: left;
 }
+
 .card-desc.expanded {
   display: block;
   -webkit-line-clamp: unset;
+  line-clamp: none;
 }
 
 .card-chars {
@@ -556,13 +695,25 @@ function showToast(msg) {
   color: var(--text3);
   margin-top: 5px;
 }
-.card-chars.warn { color: var(--accent); }
+
+.card-chars.warn {
+  color: var(--accent);
+}
 
 .panel-results {
   position: sticky;
-  top: 0;
-  max-height: 100vh;
+  top: 16px;
+  max-height: calc(100vh - 32px);
   overflow-y: auto;
+}
+
+.results-header {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background: var(--bg2);
+  padding-bottom: 10px;
+  margin-bottom: 4px;
 }
 
 .card-footer {
@@ -572,19 +723,64 @@ function showToast(msg) {
   margin-top: 6px;
 }
 
-/* ── Spinner ────────────────────────────────────────────── */
+.btn-link {
+  background: none;
+  border: none;
+  color: var(--text2);
+  font-family: var(--font-body);
+  font-size: 12px;
+  cursor: pointer;
+  padding: 0;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.btn-link:hover {
+  color: var(--text);
+}
+
 .spinner {
   width: 14px;
   height: 14px;
-  border: 2px solid rgba(255,255,255,0.3);
+  border: 2px solid rgba(255, 255, 255, 0.3);
   border-top-color: #fff;
   border-radius: 50%;
   animation: spin 0.7s linear infinite;
   flex-shrink: 0;
 }
-@keyframes spin { to { transform: rotate(360deg); } }
 
-/* ── Toast ──────────────────────────────────────────────── */
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (max-width: 1400px) {
+  .results-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .card-body-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .card-body-grid .card-section:first-child {
+    border-right: none;
+    border-bottom: 1px solid var(--border);
+  }
+}
+
+@media (max-width: 980px) {
+  .layout {
+    grid-template-columns: 1fr;
+  }
+
+  .panel-results {
+    position: static;
+    max-height: none;
+    overflow: visible;
+  }
+}
 .toast {
   position: fixed;
   bottom: 28px;
@@ -598,10 +794,18 @@ function showToast(msg) {
   font-family: var(--font-mono);
   font-size: 12px;
   z-index: 100;
-  box-shadow: 0 4px 24px rgba(0,0,0,0.4);
+  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.4);
   white-space: nowrap;
 }
 
-.toast-enter-active, .toast-leave-active { transition: all 0.25s; }
-.toast-enter-from, .toast-leave-to { opacity: 0; transform: translateX(-50%) translateY(10px); }
+.toast-enter-active,
+.toast-leave-active {
+  transition: all 0.25s;
+}
+
+.toast-enter-from,
+.toast-leave-to {
+  opacity: 0;
+  transform: translateX(-50%) translateY(10px);
+}
 </style>

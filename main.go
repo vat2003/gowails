@@ -3,16 +3,18 @@ package main
 import (
 	"embed"
 
+	"yt-translator/app"
+
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
 	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
 )
 
-//go:embed all:frontend/dist
+//go:embed all:frontend
 var assets embed.FS
 
 func main() {
-	app := NewApp()
+	application := app.NewApp()
 
 	err := wails.Run(&options.App{
 		Title:  "YT Translator",
@@ -22,9 +24,9 @@ func main() {
 			Assets: assets,
 		},
 		BackgroundColour: &options.RGBA{R: 10, G: 10, B: 15, A: 1},
-		OnStartup:        app.startup,
+		OnStartup:        application.Startup,
 		Bind: []interface{}{
-			app,
+			application,
 		},
 	})
 

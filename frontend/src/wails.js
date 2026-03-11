@@ -9,10 +9,10 @@ let _GetConfig, _SaveConfig, _Translate, _ExportToFile
 
 try {
   // Runtime import — chỉ resolve được khi chạy trong Wails
-  const AppBindings = await import('../wailsjs/go/main/App')
-  _GetConfig    = AppBindings.GetConfig
-  _SaveConfig   = AppBindings.SaveConfig
-  _Translate    = AppBindings.Translate
+  const AppBindings = await import('../wailsjs/go/app/App')
+  _GetConfig = AppBindings.GetConfig
+  _SaveConfig = AppBindings.SaveConfig
+  _Translate = AppBindings.Translate
   _ExportToFile = AppBindings.ExportToFile
 } catch {
   // ── Mock mode (npm run dev thuần, không có Wails) ──────────────────────
@@ -49,7 +49,7 @@ try {
   }
 }
 
-export const getConfig    = () => _GetConfig()
-export const saveConfig   = (cfg) => _SaveConfig(cfg)
-export const translate    = (req) => _Translate(req)
+export const getConfig = () => _GetConfig()
+export const saveConfig = (cfg) => _SaveConfig(cfg)
+export const translate = (req) => _Translate(req)
 export const exportToFile = (data) => _ExportToFile(data)
