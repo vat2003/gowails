@@ -2,3 +2,14 @@ build/bin
 node_modules
 frontend/dist
 assets/*
+*.mp4
+*.avi
+*.mkv
+*.mov
+*.flv
+*.wmv
+*.mp3
+*.wav
+*.aac
+*.ogg
+*.flacassets/output/video.mp4
